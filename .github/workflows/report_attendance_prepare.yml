@@ -1,0 +1,83 @@
+name: Report Attendance Prepare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: report-attendance-conversion
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Create report attendance backup
+        env:
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_ACADEMIC_YEAR_NAME: ${{ vars.MB_ACADEMIC_YEAR_NAME }}
+          ACADEMIC_YEAR_START_DATE: ${{ vars.ACADEMIC_YEAR_START_DATE }}
+          REPORT_ATTENDANCE_BACKUP_DIR: config/report_attendance_status_backups
+          REPORT_ATTENDANCE_PREPARE_MODE: backup_only
+          MAX_WORKERS: "5"
+        run: python scripts/report_attendance_prepare.py
+
+      - name: Commit backup before writeback
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add config/report_attendance_status_backups || true
+
+          if git diff --cached --quiet; then
+            echo "No backup file changes to commit."
+          else
+            git commit -m "Create report attendance backup before writeback"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Convert report attendance statuses to Present
+        env:
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_ACADEMIC_YEAR_NAME: ${{ vars.MB_ACADEMIC_YEAR_NAME }}
+          REPORT_ATTENDANCE_BACKUP_DIR: config/report_attendance_status_backups
+          REPORT_ATTENDANCE_PREPARE_MODE: writeback_only
+          MAX_WRITE_WORKERS: "2"
+        run: python scripts/report_attendance_prepare.py
+
+      - name: Commit final prepare status
+        if: ${{ always() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add config/report_attendance_status_backups || true
+
+          if git diff --cached --quiet; then
+            echo "No final prepare file changes to commit."
+          else
+            git commit -m "Update report attendance prepare status"
+            git pull --rebase
+            git push
+          fi

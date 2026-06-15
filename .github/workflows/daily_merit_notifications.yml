@@ -1,0 +1,41 @@
+name: Daily Merit Notifications
+
+concurrency:
+  group: daily-merit-notifications
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [daily_merit_notifications]
+
+jobs:
+  daily-merit-notifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+      MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+      MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+      MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+      MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+      PA_MERIT_NOTIFICATION_FLOW_URL: ${{ secrets.PA_MERIT_NOTIFICATION_FLOW_URL }}
+      MB_ACADEMIC_YEAR_NAME: ${{ vars.MB_ACADEMIC_YEAR_NAME }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Run daily merit notifications
+        run: |
+          python scripts/daily_merit_notifications.py

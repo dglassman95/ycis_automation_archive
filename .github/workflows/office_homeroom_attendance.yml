@@ -1,0 +1,43 @@
+name: Office Homeroom Attendance
+
+on:
+  repository_dispatch:
+    types:
+      - office_homeroom_attendance
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run office homeroom attendance writeback
+        env:
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+
+          SHAREPOINT_ITEM_ID: ${{ github.event.client_payload.sharePointItemId }}
+          STUDENT_ID: ${{ github.event.client_payload.studentId }}
+          STATUS_MB_CODE: ${{ github.event.client_payload.statusMbCode }}
+          START_DATE: ${{ github.event.client_payload.startDate }}
+          END_DATE: ${{ github.event.client_payload.endDate }}
+          ATTENDANCE_NOTES: ${{ github.event.client_payload.notes }}
+
+        run: python scripts/office_homeroom_attendance.py

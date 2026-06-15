@@ -1,0 +1,44 @@
+name: Daily Attendance Reminders
+
+concurrency:
+  group: daily-attendance-reminders
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [attendance_notification]
+
+jobs:
+  send-attendance-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+      MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+      MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+      MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+      MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+      PA_ATTENDANCE_REMINDER_URL: ${{ secrets.PA_ATTENDANCE_REMINDER_URL }}
+      MIN_SECONDS_BETWEEN_REQUESTS: "0.35"
+      MAX_RETRIES: "6"
+      WORKERS: "3"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      - name: Run attendance reminder script
+        run: |
+          python scripts/daily_attendance_reminders.py

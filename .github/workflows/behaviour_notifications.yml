@@ -1,0 +1,49 @@
+name: Behaviour Notifications
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [behaviour_notifications]
+
+jobs:
+  behaviour-notifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+      MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+      MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+      MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+      MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+
+      MB_ACADEMIC_YEAR_NAME: ${{ vars.MB_ACADEMIC_YEAR_NAME }}
+
+      TEACHER_MESSAGE_LOG_PATH: config/teacher_message_logs.csv
+      PARENT_MESSAGE_LOG_PATH: config/parent_message_logs.csv
+      LEADER_CONTACTS_CSV: config/leader_contacts.csv
+
+      PA_BEHAVIOUR_TEACHER_NOTIFICATION_FLOW_URL: ${{ secrets.PA_BEHAVIOUR_TEACHER_NOTIFICATION_FLOW_URL }}
+      PA_BEHAVIOUR_PARENT_NOTIFICATION_FLOW_URL: ${{ secrets.PA_BEHAVIOUR_PARENT_NOTIFICATION_FLOW_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4
+
+      - name: Run behaviour teacher notifications
+        run: |
+          python scripts/behaviour_teacher_notifications.py
+
+      - name: Run behaviour parent notifications
+        run: |
+          python scripts/behaviour_parent_notifications.py

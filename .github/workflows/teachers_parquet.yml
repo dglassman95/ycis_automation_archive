@@ -1,0 +1,50 @@
+# .github/workflows/teachers_parquet.yml
+name: Teachers (Parquet)
+
+on:
+  schedule:
+    - cron: "0 16 * * *"   # runs daily at 16:00 UTC
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: pip install requests pandas pyarrow
+
+      - name: Run Teachers sync
+        env:
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_INCLUDE_ARCHIVED_TEACHERS: "false"
+          MIN_SECONDS_BETWEEN_REQUESTS: "0.35"
+          MAX_RETRIES: "6"
+          PER_PAGE: "500"
+        run: python scripts/teachers.py
+
+      - name: Upload Parquet artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: teachers_parquet
+          path: output.parquet
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Send Parquet to Power Automate (Teachers)
+        env:
+          FLOW_URL: ${{ secrets.PA_TEACHERS_FLOW_URL }}
+        run: |
+          curl -sS --fail "$FLOW_URL&filename=teachers.parquet" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @output.parquet

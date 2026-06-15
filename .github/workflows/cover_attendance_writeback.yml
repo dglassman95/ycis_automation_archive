@@ -1,0 +1,39 @@
+name: Cover Attendance Writeback
+
+on:
+  repository_dispatch:
+    types:
+      - class_cover_attendance
+
+jobs:
+  cover-attendance-writeback:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      - name: Run Cover Attendance Writeback
+        env:
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_TOKEN_URL: https://api.managebac.cn/oauth/token
+          MB_BASE_URL: https://api.managebac.cn/v2p2
+
+          SHAREPOINT_ITEM_ID: ${{ github.event.client_payload.sharepoint_item_id }}
+          TARGET_DATE: ${{ github.event.client_payload.date }}
+          PERIOD: ${{ github.event.client_payload.period }}
+          STUDENT_ROSTER_JSON: ${{ github.event.client_payload.student_roster_json }}
+
+        run: |
+          python scripts/cover_attendance_writeback.py

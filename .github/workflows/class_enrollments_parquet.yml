@@ -1,0 +1,79 @@
+name: Class Enrollments (Parquet)
+
+on:
+  schedule:
+    - cron: "20 16 * * *"  # runs daily at 16:20 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datawarehouse-parquet-writes
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: pip install requests pandas pyarrow
+
+      - name: Run Class Enrollments sync
+        env:
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_ENROLLMENTS_ACADEMIC_YEAR_NAME: ${{ vars.MB_ENROLLMENTS_ACADEMIC_YEAR_NAME }}
+          MIN_SECONDS_BETWEEN_REQUESTS: "0.35"
+          MAX_RETRIES: "6"
+          PER_PAGE: "100"
+          WORKERS: "3"
+        run: python scripts/class_enrollments.py
+
+      - name: Copy Class Enrollments CSV to config
+        run: mv output.csv config/class_enrollments.csv
+
+      - name: Commit updated config CSV file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add config/class_enrollments.csv
+
+          if git diff --cached --quiet; then
+            echo "No CSV changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Update class enrollments CSV cache"
+
+          git pull --rebase origin main
+
+          git push origin main
+
+      - name: Upload Parquet artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: class_enrollments_parquet
+          path: output.parquet
+          retention-days: 7
+
+      - name: POST to Power Automate
+        env:
+          FLOW_URL: ${{ secrets.PA_FLOW_CLASS_ENROLLMENTS_URL }}
+        run: |
+          curl -sS --fail "$FLOW_URL&filename=class_enrollments.parquet" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @output.parquet

@@ -1,0 +1,147 @@
+name: Append Parent Message Logs
+
+on:
+  repository_dispatch:
+    types:
+      - append-parent-message-logs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: append-parent-message-logs
+  cancel-in-progress: false
+
+jobs:
+  append:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Append message log rows
+        env:
+          LOG_ROWS_JSON: ${{ toJson(github.event.client_payload.sent_log_rows) }}
+          LOG_FILE_PATH: ${{ github.event.client_payload.log_file_path || 'config/parent_message_logs.csv' }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import csv
+          from pathlib import Path
+          from datetime import datetime, timezone
+
+          log_file_path = os.getenv(
+              "LOG_FILE_PATH",
+              "config/parent_message_logs.csv"
+          )
+
+          rows_raw = os.getenv("LOG_ROWS_JSON", "[]")
+
+          try:
+              rows = json.loads(rows_raw)
+          except json.JSONDecodeError as e:
+              raise RuntimeError(f"Could not parse LOG_ROWS_JSON: {e}")
+
+          if not isinstance(rows, list):
+              raise RuntimeError("sent_log_rows must be a list of objects.")
+
+          fieldnames = [
+              "note_id",
+              "sent_at",
+          ]
+
+          cleaned_rows = []
+
+          for row in rows:
+              if not isinstance(row, dict):
+                  continue
+
+              note_id = str(row.get("note_id", "")).strip()
+
+              if not note_id:
+                  continue
+
+              cleaned_rows.append({
+                  "note_id": note_id,
+                  "sent_at": str(
+                      row.get("sent_at")
+                      or datetime.now(timezone.utc).isoformat()
+                  ),
+              })
+
+          path = Path(log_file_path)
+
+          path.parent.mkdir(parents=True, exist_ok=True)
+
+          existing_by_key = {}
+
+          if path.exists() and path.stat().st_size > 0:
+              with path.open("r", encoding="utf-8-sig", newline="") as f:
+                  reader = csv.DictReader(f)
+
+                  for existing_row in reader:
+                      key = str(existing_row.get("note_id", "")).strip()
+
+                      if key:
+                          existing_by_key[key] = {
+                              field: existing_row.get(field, "")
+                              for field in fieldnames
+                          }
+
+          added_count = 0
+
+          for row in cleaned_rows:
+              key = row["note_id"]
+
+              if key not in existing_by_key:
+                  existing_by_key[key] = row
+                  added_count += 1
+
+          with path.open("w", encoding="utf-8", newline="") as f:
+              writer = csv.DictWriter(f, fieldnames=fieldnames)
+
+              writer.writeheader()
+              writer.writerows(existing_by_key.values())
+
+          print(f"Rows received: {len(rows)}")
+          print(f"Valid rows: {len(cleaned_rows)}")
+          print(f"New rows added: {added_count}")
+          print(f"Log file: {log_file_path}")
+          PY
+
+      - name: Commit updated message log
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add "${{ github.event.client_payload.log_file_path || 'config/parent_message_logs.csv' }}"
+
+          if git diff --cached --quiet; then
+            echo "No log changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Append parent message log rows"
+
+          for attempt in 1 2 3 4 5; do
+            if git push origin main; then
+              echo "Push succeeded."
+              sleep 10
+              exit 0
+            fi
+
+            echo "Push failed. Rebasing with remote version preferred, then retrying..."
+            git pull --rebase -X theirs origin main
+
+            sleep 5
+          done
+
+          echo "Failed to push parent message log after 5 attempts."
+          exit 1

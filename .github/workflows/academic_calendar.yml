@@ -1,0 +1,35 @@
+name: Academic Calendar Rotation Days
+
+on:
+  schedule:
+    - cron: "30 17 * * *"   # Daily at 01:30 Shanghai time / 17:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: pip install requests pandas pyarrow
+
+      - name: Run academic calendar refresh
+        env:
+          MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+          MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+          MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+          MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+          MB_ACADEMIC_YEAR_NAME: ${{ vars.MB_ACADEMIC_YEAR_NAME }}
+          PA_ACADEMIC_CALENDAR_FLOW_URL: ${{ secrets.PA_ACADEMIC_CALENDAR_FLOW_URL }}
+        run: python scripts/academic_calendar.py

@@ -1,0 +1,92 @@
+name: Attendance Excusal MB Writeback
+
+on:
+  repository_dispatch:
+    types:
+      - attendance-excusal-mb-writeback
+
+permissions:
+  contents: write
+
+concurrency:
+  group: attendance-excusal-mb-writeback
+  cancel-in-progress: false
+
+jobs:
+  attendance-excusal-writeback:
+    runs-on: ubuntu-latest
+
+    env:
+      MB_TOKEN_URL: ${{ secrets.MB_TOKEN_URL }}
+      MB_BASE_URL: ${{ secrets.MB_BASE_URL }}
+      MB_SCHOOL_URL: ${{ secrets.MB_SCHOOL_URL }}
+      MB_CLIENT_ID: ${{ secrets.MB_CLIENT_ID }}
+      MB_CLIENT_SECRET: ${{ secrets.MB_CLIENT_SECRET }}
+
+      PA_ATTENDANCE_EXCUSAL_CALLBACK_URL: ${{ secrets.PA_ATTENDANCE_EXCUSAL_CALLBACK_URL }}
+
+      CLASS_ENROLLMENTS_CSV_PATH: config/class_enrollments.csv
+      TIMETABLES_CSV_PATH: config/timetables.csv
+      ATTENDANCE_EXCUSAL_LOG_PATH: config/attendance_excusal_log.csv
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pandas
+
+      - name: Run attendance excusal writeback
+        env:
+          EXCUSAL_ROWS_JSON: ${{ toJson(github.event.client_payload.excusal_rows) }}
+        run: |
+          python scripts/attendance_excusal_mb_writeback.py
+
+      - name: Commit attendance excusal log updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add config/attendance_excusal_log.csv
+
+          if git diff --cached --quiet; then
+            echo "No attendance excusal log changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Append attendance excusal log rows"
+
+          for attempt in 1 2 3 4 5; do
+            echo "Push attempt $attempt..."
+
+            if git push origin HEAD:main; then
+              echo "Attendance excusal log push succeeded on attempt $attempt."
+              exit 0
+            fi
+
+            echo "Push failed on attempt $attempt. Fetching latest main and rebasing..."
+
+            git fetch origin main
+
+            if git rebase origin/main; then
+              echo "Rebase succeeded."
+            else
+              echo "Rebase failed. Aborting rebase and retrying..."
+              git rebase --abort || true
+            fi
+
+            sleep 3
+          done
+
+          echo "Attendance excusal writeback succeeded, but audit log push failed after 5 attempts."
+          echo "ManageBac writeback and callback have already completed."
+          exit 0

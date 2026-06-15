@@ -1,0 +1,2 @@
+﻿status,academic_year,backup_file,latest_file,prepare_run_timestamp_utc,restore_run_timestamp_utc,rows_backed_up,rows_converted,rows_restored,dry_run
+restored,August 2025 – June 2026,config/report_attendance_status_backups/report_attendance_status_backup_20260525T015931Z.csv,config/report_attendance_status_backups/latest.csv,2026-05-25T01:59:31Z,2026-05-25T03:41:21Z,2112,2112,2112,false
